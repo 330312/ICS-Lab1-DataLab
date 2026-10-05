@@ -146,7 +146,7 @@ NOTES:
  *   Rating: 1
  */
 int signMask(void) {
-  return 1;
+  return 1<<31;
 }
 
 // P2
@@ -158,7 +158,7 @@ int signMask(void) {
  *   Rating: 2
  */
 int bitXor(int x, int y) {
-	return 2;
+	return ~((~(~x&y))&(~(x&~y)));
 }
 
 // P3
@@ -170,7 +170,7 @@ int bitXor(int x, int y) {
  *   Rating: 3
  */
 int negativePart(int x){
-  return 3;
+  return (x>>31)&(~x+1);
 }
 
 
@@ -185,7 +185,9 @@ int negativePart(int x){
  *   Rating: 4
  */
 int copyByteWithin(int x, int src, int dst) {
-  return 4;
+  src<<=3; dst<<=3;
+  int byte=(x>>src)&0xff,mask=0xff<<dst;
+  return (x&~mask)|(byte<<dst);
 }
 
 // P5
@@ -198,7 +200,8 @@ int copyByteWithin(int x, int src, int dst) {
  *   Rating: 4
  */
 int logicalShift(int x, int n) {
-  return 5;
+  int mask =~(((1<<31)>>n)<<1);
+  return (x>>n)&mask;
 }
 
 // P6
@@ -210,7 +213,8 @@ int logicalShift(int x, int n) {
  *   Rating: 4
  */
 int swapNibblePairs(int x) {
-  return 6;
+  int mask1=((0x0f<<0)+(0x0f<<8)+(0x0f<<16)+(0x0f<<24));
+  return ((x&mask1)<<4)|((x>>4)&mask1);
 }
 
 // P7
@@ -223,7 +227,9 @@ int swapNibblePairs(int x) {
  *   Rating: 4
  */
 int secondLowestZeroBit(int x) {
-  return 7;
+  x=~x;
+  x^=x&(~x+1);
+  return x&(~x+1);
 }
 
 // P8
@@ -236,7 +242,17 @@ int secondLowestZeroBit(int x) {
  *   Rating: 5
  */
 int oddParity(int x) {
-  return 8;
+    int m1=0x55,m2=0x33,m3=0x0f;
+    m1=m1|(m1<<8); m1=m1|(m1<<16);
+    m2=m2|(m2<<8); m2=m2|(m2<<16);
+    m3=m3|(m3<<8); m3=m3|(m3<<16);
+
+    x=(x&m1)+((x>>1)&m1);
+    x=(x&m2)+((x>>2)&m2);
+    x=(x&m3)+((x>>4)&m3);
+    x=x+(x>>8);
+    x=x+(x>>16);
+    return !(x&1);
 }
 
 // P9
@@ -249,7 +265,9 @@ int oddParity(int x) {
  *   Rating: 5
  */
 int rotateRightBits(int x, int n) {
-  return 9;
+  n=n&31;
+  int mask =~(((1<<31)>>n)<<1);
+  return ((x>>n)&mask)|(x<<(((31^n)+1)&31));
 }
 
 // P10
@@ -257,16 +275,26 @@ int rotateRightBits(int x, int n) {
  * roundEvenPow2 - round nonnegative x to the nearest multiple of 2^n.
  *   If x is exactly halfway between two multiples, choose the multiple whose
  *   quotient by 2^n is even.
- *   You can assume 0 <= x <= 0x3fffffff and 1 <= n <= 16.
+ *   You can assume 0 <= x <= 0x3fffffff and 1 <= n <= 16.q
  *   Examples: roundEvenPow2(10, 2) = 8, roundEvenPow2(14, 2) = 16
  *   Legal ops: ! ~ & ^ | + << >>
  *   Max ops: 24
  *   Rating: 5
  */
-int roundEvenPow2(int x, int n) {
-  return 10;
-}
+int roundEvenPow2(int x,int n) {
+    int mask=(1<<n)+~0;
+    int rem=x&mask;
+    int base=x&~mask;
+    int half=1<<(n+~0);
 
+    int ge_half=!((rem+~half+1)>>31);
+    int tie=!(rem^half);
+    int odd=(x>>n)&1;
+
+    int up=ge_half&((!tie)|odd);
+
+    return base+(up<<n);
+}
 // P11
 /* 
  * midpointTowardFirst - return the exact mathematical midpoint (x+y)/2
@@ -280,7 +308,9 @@ int roundEvenPow2(int x, int n) {
  *   Rating: 5
  */
 int midpointTowardFirst(int x, int y) {
-  return 11;
+  int z=(x>>1)+(y>>1)+((x&1)&(y&1));
+  int up=((x^y)&1)&((z+~x+1)>>31);
+  return z+up;
 }
 
 
@@ -294,7 +324,15 @@ int midpointTowardFirst(int x, int y) {
  *   Rating: 7
  */
 int isBetweenEitherOrder(int x, int a, int b) {
-  return 12;
+  int sx=x>>31,sa=a>>31,sb=b>>31;
+  int da=sa^sx,db=sx^sb;
+  int xa=x+(~a)+1,bx=b+(~x)+1;
+  int xb=x+(~b)+1,ax=a+(~x)+1;
+  int alex=(da&sa)|(~da&~(xa>>31));
+  int xleb=(db&sx)|(~db&~(bx>>31));
+  int blex=(db&sb)|(~db&~(xb>>31));
+  int xlea=(da&sx)|(~da&~(ax>>31));
+  return !!((alex&xleb)|(blex&xlea));
 }
 
 // P13
@@ -306,8 +344,15 @@ int isBetweenEitherOrder(int x, int a, int b) {
  *   Max ops: 30
  *   Rating: 7
  */
-int mul5Sat(int x) {
-  return 13;
+int mul5Sat(int x)
+{
+  int a=x+x,of1=(x^a)>>31;
+  int b=a+a,of2=(a^b)>>31;
+  int y=b+x,of3=(~(b^x)&(b^y))>>31;
+  int of=of1|of2|of3,sx=x>>31;
+  int min=1<<31,max=~min;
+  int sat=(sx&min)|(~sx&max);
+  return (of&sat)|(~of&y);
 }
 
 // P14
@@ -320,7 +365,13 @@ int mul5Sat(int x) {
  *   Rating: 7
  */
 int classifyAdd3(int x, int y, int z) {
-  return 14;
+  int mask=(1<<29)+~0;
+  int low=(x&mask)+(y&mask)+(z&mask);
+  int high=(x>>29)+(y>>29)+(z>>29)+(low>>29);
+  int sign=high>>31;
+  int pos=(!sign)&!!(high>>2);
+  int neg=sign&!!((~high)>>2);
+  return pos|(~neg+1);
 }
 
 // P15
@@ -337,7 +388,23 @@ int classifyAdd3(int x, int y, int z) {
  *   Rating: 7
  */
 unsigned floatScaleThreeHalves(unsigned uf) {
-  return 15;
+  unsigned S=uf&0x80000000,E=(uf>>23)&0xff,M=uf&0x7fffff;
+  unsigned sig,prod,q,shift,mask,rem,half;
+  if (E==0xff) return uf;
+  if (!E) {
+    prod=M+M+M; q=prod>>1;
+    if ((prod&1)&&(q&1)) q++;
+    return S|q;
+  }
+  sig=(1<<23)|M; prod=sig+sig+sig;
+  shift=(prod&(1<<25))?2:1;
+  if (shift==2) E++;
+  q=prod>>shift; mask=(1<<shift)-1;
+  rem=prod&mask; half=1<<(shift-1);
+  if ((rem>half)||((rem==half)&&(q&1))) q++;
+  if (q&(1<<24)) q>>=1,E++;
+  if (E>=0xff) return S|0x7f800000;
+  return S|(E<<23)|(q&0x7fffff);
 }
 
 // P16
@@ -353,7 +420,22 @@ unsigned floatScaleThreeHalves(unsigned uf) {
  *   Rating: 10
  */
 unsigned floatRoundEven(unsigned uf) {
-  return 16;
+  unsigned S=uf&0x80000000,E=(uf>>23)&0xff,M=uf&0x7fffff;
+  unsigned sig,mask,rem,half;
+  int e=E,shift;
+  e=e-127;
+  if (e>=23) return uf;
+  if (e< -1) return S;
+  if (e==-1) {
+    if (!M) return S;
+    return S|(127<<23);
+  }
+  sig=(1<<23)|M; shift=23-e;
+  mask=(1<<shift)-1; rem=sig&mask; half=1<<(shift-1);
+  sig=sig&~mask;
+  if ((rem>half)||((rem==half)&&((sig>>shift)&1))) sig+=1<<shift;
+  if (sig&(1<<24)) sig>>=1,E++;
+  return S|(E<<23)|(sig&0x7fffff);
 }
 
 // P17
@@ -367,7 +449,21 @@ unsigned floatRoundEven(unsigned uf) {
  *   Rating: 10
  */
 unsigned float_i2f(int x) {
-  return 17;
+  unsigned S=0,M,temp,frac,rem,half;
+  int E=0,shift;
+  if (!x) return 0;
+  if (x<0) S=1<<31,M=~x+1;
+  else M=x;
+  temp=M;
+  while (temp>>1) temp>>=1,E++;
+  if (E<=23) frac=M<<(23-E);
+  else {
+    shift=E-23; frac=M>>shift;
+    rem=M&((1<<shift)-1); half=1<<(shift-1);
+    if ((rem>half)||((rem==half)&&(frac&1))) frac++;
+    if (frac&(1<<24)) frac>>=1,E++;
+  }
+  return S|((E+127)<<23)|(frac&0x7fffff);
 }
 
 
@@ -381,7 +477,17 @@ unsigned float_i2f(int x) {
  *   Rating: 10
  */
 int bitCount(int x) {
-  return 18;
+  int m1=0x55,m2=0x33,m3=0x0f;
+  m1=m1|(m1<<8); m1=m1|(m1<<16);
+  m2=m2|(m2<<8); m2=m2|(m2<<16);
+  m3=m3|(m3<<8); m3=m3|(m3<<16);
+
+    x=(x&m1)+((x>>1)&m1);
+    x=(x&m2)+((x>>2)&m2);
+    x=(x&m3)+((x>>4)&m3);
+    x=x+(x>>8);
+    x=x+(x>>16);
+    return x&0x3f;
 }
 
 // P19
@@ -395,5 +501,16 @@ int bitCount(int x) {
  */
 int bitReverse(int x)
 {
-  return 19;
+    int m16=0xff|(0xff<<8);
+    int m8=m16^(m16<<8);
+    int m4=m8^(m8<<4);
+    int m2=m4^(m4<<2);
+    int m1=m2^(m2<<1);
+
+    x=((x>>1)&m1)|((x&m1)<<1);
+    x=((x>>2)&m2)|((x&m2)<<2);
+    x=((x>>4)&m4)|((x&m4)<<4);
+    x=((x>>8)&m8)|((x&m8)<<8);
+
+    return (x<<16)|((x>>16)&m16);
 }
